@@ -21,8 +21,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  // Si hay sesión y trata de entrar al login → redirige al dashboard
-  if (session && isAuthPage) {
+  // Si hay sesión y trata de entrar al login o register → redirige al dashboard
+  // IMPORTANTE: Permitir /auth/actualizar-clave y /auth/confirmar para que no bloquee la recuperación
+  const isActualizarClave = request.nextUrl.pathname.startsWith("/auth/actualizar-clave");
+  const isConfirmar = request.nextUrl.pathname.startsWith("/auth/confirmar");
+
+  if (session && isAuthPage && !isActualizarClave && !isConfirmar) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
