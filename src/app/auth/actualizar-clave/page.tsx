@@ -9,6 +9,7 @@ export default function ActualizarClavePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [sesionLista, setSesionLista] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState({ tipo: "", texto: "" });
   const supabase = createBrowserSupabaseClient();
   const router = useRouter();
@@ -16,9 +17,30 @@ export default function ActualizarClavePage() {
   useEffect(() => {
     let authSubscription: { unsubscribe: () => void } | null = null;
 
+    const setSessionUser = (session: any) => {
+      if (session?.user) {
+        setUserEmail(session.user.email ?? null);
+        setSesionLista(true);
+      }
+    };
+
     const init = async () => {
       try {
-        // Intentar capturar token del hash de la URL
+        // 1. Manejar flujo PKCE / auth code (?code=...)
+        const urlParams = new URLSearchParams(window.location.search);
+        const code = urlParams.get("code");
+        if (code) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+          if (!error && data.session) {
+            setSessionUser(data.session);
+            return;
+          } else if (error) {
+            console.warn("Error canjeando code por sesión:", error.message);
+            setMensaje({ tipo: "error", texto: `El enlace es inválido o ha expirado (${error.message}). Por favor solicita uno nuevo.` });
+          }
+        }
+
+        // 2. Intentar capturar token del hash de la URL (#access_token=...)
         const hash = window.location.hash;
         if (hash && hash.includes("access_token")) {
           const params = new URLSearchParams(hash.replace("#", ""));
@@ -26,29 +48,29 @@ export default function ActualizarClavePage() {
           const refresh_token = params.get("refresh_token");
 
           if (access_token && refresh_token) {
-            const { error } = await supabase.auth.setSession({ access_token, refresh_token });
-            if (!error) {
-              setSesionLista(true);
+            const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
+            if (!error && data.session) {
+              setSessionUser(data.session);
               return;
             }
           }
         }
 
-        // Si no hay hash, verificar sesión existente
+        // 3. Verificar si ya hay una sesión activa (por ejemplo validada por cookies desde /auth/confirmar)
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-          setSesionLista(true);
+          setSessionUser(session);
           return;
         }
 
-        // Escuchar evento PASSWORD_RECOVERY
+        // 4. Escuchar evento PASSWORD_RECOVERY o SIGNED_IN
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-          if (event === "PASSWORD_RECOVERY" || (event === "SIGNED_IN" && session)) {
-            setSesionLista(true);
+          if (session && (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN")) {
+            setSessionUser(session);
           }
         });
         authSubscription = subscription;
-      } catch (err) {
+      } catch (err: any) {
         console.error("Error al inicializar sesión de recuperación:", err);
       }
     };
@@ -60,7 +82,7 @@ export default function ActualizarClavePage() {
         authSubscription.unsubscribe();
       }
     };
-  }, []);
+  }, [supabase]);
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +120,13 @@ export default function ActualizarClavePage() {
           Nueva <span className="text-orange-500">Contraseña</span>
         </h1>
 
-        {!sesionLista && (
+        {userEmail && (
+          <div className="p-3 rounded-xl text-xs text-center bg-orange-500/10 text-orange-400 border border-orange-500/20">
+            Cambiando contraseña para: <span className="font-semibold text-white">{userEmail}</span>
+          </div>
+        )}
+
+        {!sesionLista && !mensaje.texto && (
           <div className="p-3 rounded text-xs text-center bg-yellow-500/10 text-yellow-400 border border-yellow-500/20">
             ⏳ Verificando sesión...
           </div>
