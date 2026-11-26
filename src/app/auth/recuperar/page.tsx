@@ -15,8 +15,8 @@ export default function RecuperarPage() {
         setMensaje("");
 
         try {
-            // Apuntamos directo a actualizar-clave para evitar que se pierda la sesión
-            const targetURL = `${window.location.origin}/auth/actualizar-clave`;
+            // Apuntamos al endpoint del servidor /auth/confirmar para procesar el código de Supabase de forma segura y establecer las cookies
+            const targetURL = `${window.location.origin}/auth/confirmar`;
 
             const { error } = await supabase.auth.resetPasswordForEmail(email, {
                 redirectTo: targetURL,
